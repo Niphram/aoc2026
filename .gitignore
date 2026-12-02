@@ -1,5 +1,10 @@
 inputs
 bin
+nimcache
+testresults
+tests/megatest
+tests/megatest.nim
+outputGotten.txt
 nimble.develop
 nimble.paths
 nimbledeps

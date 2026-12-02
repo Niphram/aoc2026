@@ -12,3 +12,7 @@ bin           = @["day01", "day02", "day03", "day04", "day05", "day06", "day07",
 # Dependencies
 
 requires "nim >= 2.4.2"
+
+# tests
+task tests, "Run all tests":
+  exec "testament all"
