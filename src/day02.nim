@@ -1,4 +1,3 @@
-
 import std/strutils
 import std/tables
 import std/math
@@ -32,4 +31,3 @@ when isMainModule:
   echo "Results"
   echo "Part 1 = ", part1(input)
   echo "Part 2 = ", part2(input)
-

@@ -5,12 +5,13 @@ description = "Advent of Code 2026"
 license = "MIT"
 srcDir = "src"
 binDir = "bin"
-bin = @["day01", "day02", "day03", "day04", "day05", "day06", "day07", "day08",
-    "day09", "day10", "day11", "day12"]
-
+bin = @[
+  "day01", "day02", "day03", "day04", "day05", "day06", "day07", "day08", "day09",
+  "day10", "day11", "day12",
+]
 
 # Dependencies
-requires "nim >= 2.4.2"
+requires "nim >= 2.2.0 & < 2.3"
 
 # tests
 task tests, "Run all tests":

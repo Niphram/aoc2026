@@ -20,12 +20,13 @@ proc toGrid*[T](data: openArray[T], sep: T): Grid[T] =
 
   result.height = (data.len() div (result.width + 1)) + 1
 
-  for y in 0..<result.height:
-    for x in 0..<result.width:
+  for y in 0 ..< result.height:
+    for x in 0 ..< result.width:
       result.data.add(data[x + y * (result.width + 1)])
 
-proc toGrid*[T, R](data: openArray[T], sep: T, map: proc (
-    v: T): R {.closure.}): Grid[R] {.effectsOf: map.} =
+proc toGrid*[T, R](
+    data: openArray[T], sep: T, map: proc(v: T): R {.closure.}
+): Grid[R] {.effectsOf: map.} =
   result = Grid[R]()
 
   result.width = data.find(sep)
@@ -34,10 +35,9 @@ proc toGrid*[T, R](data: openArray[T], sep: T, map: proc (
 
   result.height = (data.len() div (result.width + 1)) + 1
 
-  for y in 0..<result.height:
-    for x in 0..<result.width:
+  for y in 0 ..< result.height:
+    for x in 0 ..< result.width:
       result.data.add(map data[x + y * (result.width + 1)])
-
 
 proc `[]`*[T](g: Grid[T], x, y: int): T =
   g.data[x + y * g.width]
