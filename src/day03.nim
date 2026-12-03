@@ -21,7 +21,7 @@ proc part1*(input: string): int =
         continue
 
       for size in 1 ..< (min(width - x, height - y)):
-        if grid [x, y] and grid[x + size, y] and grid[x, y + size] and
+        if grid[x, y] and grid[x + size, y] and grid[x, y + size] and
           grid[x + size, y + size]:
           result += 1
 
