@@ -22,7 +22,7 @@ proc part1*(input: string): int =
 
       for size in 1 ..< (min(width - x, height - y)):
         if grid[x, y] and grid[x + size, y] and grid[x, y + size] and
-          grid[x + size, y + size]:
+            grid[x + size, y + size]:
           result += 1
 
 proc part2*(input: string): int =

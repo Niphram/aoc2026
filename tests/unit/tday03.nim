@@ -155,6 +155,3 @@ assert part2(
 #######
 #######"""
 ) == 196
-# assert part2("vrvbvg") == 33
-# assert part2("groovyyoyo") == 55
-# assert part2("roygbvroygbvroygbv") == 103
