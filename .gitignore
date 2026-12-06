@@ -4,6 +4,7 @@ nimcache
 testresults
 tests/megatest
 tests/megatest.nim
+outputExpected.txt
 outputGotten.txt
 nimble.develop
 nimble.paths

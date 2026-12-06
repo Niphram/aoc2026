@@ -1,12 +1,11 @@
-import std/intsets
 import std/math
 import std/sequtils
 import std/strutils
 import std/tables
-import std/intsets
 import std/strformat
 
 import lib/graph
+import lib/geom
 
 proc parseInput(input: string): Graph[int] =
   for line in input.strip().splitLines:
@@ -17,17 +16,11 @@ proc parseInput(input: string): Graph[int] =
     for o in others:
       result.addConnection(id, o.parseInt())
 
-proc pop(s: var IntSet): int =
-  for v in s:
-    s.excl(v)
-    return v
-
-proc smallest(t: Table[int, int]): int =
-  var minVal = high(int)
-  for (key, val) in t.pairs:
-    if val < minVal:
-      minVal = val
-      result = key
+proc largestVal(t: Table[int, int]): int =
+  result = low(int)
+  for val in t.values:
+    if val > result:
+      result = val
 
 proc part1*(input: string): int =
   var lights = input.parseInput()
@@ -59,89 +52,95 @@ proc part1*(input: string): int =
   # return the median element of the diagonal
   result = diagonal[diagonal.len() div 2]
 
-proc part2*(
-    input: string, knownLocations: Table[int, (int, int)], target: int
-): string =
+#[
+1. determine corners (nodes with exactly 2 neighbors)
+2. calculate distances to all nodes from one corner
+3. choose adjacend corner (closest other corner)
+4. also calculate distances from that second corner
+
+Now we have two points on the same axis and with a known distance.
+Using the calculated distance maps we can calculate the relative positions of all other nodes in our coordinate system
+
+5. Calculate relative positions of the known lights (1, 2, 3) and the target light
+6. Calculate the relative offset between light 1->2 and 1->3 (both the actual known offset and in our coordinate system)
+7. Reflect locations across the x=y line, if the offsets are not parallel
+   - This will rotate the offset to be parallel with the actual offset
+8. Reflect locations across the x and y axis if necessary
+
+Now all points should be correctly aligned to the target coordinate system, just shifted by some offset
+
+9. Calculate that offset and apply it to the target
+]#
+
+proc part2*(input: string, knownLocations: Table[int, PointI], target: int): string =
   var lights = input.parseInput()
 
-  let fieldSize = int(sqrt(float32(lights.len())))
-
-  proc findDistances(lights: Graph[int], start: int, others: IntSet): Table[int, int] =
-    var seen = initIntSet()
-    var checks = [start].toIntSet()
-    var dis = 0
-    while checks.len() > 0:
-      var nextChecks = IntSet()
-      for c in checks:
-        if seen.containsOrIncl(c):
-          continue
-        if others.contains(c):
-          result[c] = dis
-        nextChecks = nextChecks + lights[c].toIntSet()
-
-      checks = nextChecks
-      inc(dis)
-
+  # find corners (lights with 2 neighbors)
   var corners = newSeq[int]()
   for (l, c) in lights.pairs:
     if c.len() == 2:
       corners.add(l)
 
-  # Just to be safe
+  # Just to be safe, there should be 4 corners
   assert corners.len() == 4
 
   # choose one corner as the base
   let corner1 = corners[0]
   # choose closest corner as the bottom-right (positive X)
-  let cornerDistances =
-    lights.findDistances(corner1, corners[1 .. high(corners)].toIntSet())
-  let corner2 = cornerDistances.smallest()
-
-  var targetLocations = [target].toIntSet()
-  for t in knownLocations.keys:
-    targetLocations.incl(t)
-
-  let d1 = lights.findDistances(corner1, targetLocations)
-  let d2 = lights.findDistances(corner2, targetLocations)
-
-  var relativePositions = initTable[int, (int, int)]()
-  for k in targetLocations:
-    let x = (d1[k] - d2[k] + fieldSize - 1) div 2
-    let y = d1[k] - x
-    relativePositions[k] = (x, y)
-
-  func sub(a, b: (int, int)): (int, int) =
-    return (a[0] - b[0], a[1] - b[1])
-
-  let testNodes = toSeq(knownLocations.keys)
-
-  let a = testNodes[0]
-  for b in testNodes[1 ..^ 1]:
-    let relTarget = knownLocations[a].sub(knownLocations[b])
-
-    if abs(relTarget[0]) != abs(relativePositions[a].sub(relativePositions[b])[0]):
-      for p in relativePositions.mvalues:
-        let t = p[0]
-        p[0] = p[1]
-        p[1] = t
-
-    if relTarget[0] != relativePositions[a].sub(relativePositions[b])[0]:
-      for p in relativePositions.mvalues:
-        p[0] = -p[0]
-
-    if relTarget[1] != relativePositions[a].sub(relativePositions[b])[1]:
-      for p in relativePositions.mvalues:
-        p[1] = -p[1]
-
-  let offset = (
-    knownLocations[a][0] - relativePositions[a][0],
-    knownLocations[a][1] - relativePositions[a][1],
+  let d1 = lights.bfs(corner1)
+  let corner2 = corners[1 ..^ 1].min(
+    proc(a, b: int): int =
+      d1[a] - d1[b]
   )
 
-  let targetPos =
-    (relativePositions[target][0] + offset[0], relativePositions[target][1] + offset[1])
+  # use corner distances to calculate field size
+  let fieldSize = d1.largestVal() div 2
 
-  result = fmt"{targetPos[0]},{targetPos[1]}"
+  # Calculate distances from second corner
+  let d2 = lights.bfs(corner2)
+
+  # relative positions according to the coordinate system defined by corner1 and corner2
+  var relativePositions = initTable[int, PointI]()
+  var trackedLocations = toSeq(knownLocations.keys)
+  trackedLocations.add(target)
+  for k in trackedLocations:
+    let x = (d1[k] - d2[k] + fieldSize) div 2
+    let y = d1[k] - x
+    relativePositions[k] = (x: x, y: y)
+
+  let trackedLights = toSeq(knownLocations.keys)
+  let a = trackedLights[0]
+
+  var knownA = addr knownLocations[a]
+  var relA = addr relativePositions[a]
+
+  # use relative positions between known targets
+  for b in trackedLights[1 ..^ 1]:
+    let relTarget = (knownA[] - knownLocations[b])
+    var relB = addr relativePositions[b]
+
+    # if vectors are not parallel, swap x and y
+    if abs(relTarget) != abs(relA[] - relB[]):
+      for p in relativePositions.mvalues:
+        p.swap()
+
+    # if x is inverted, flip all x positions
+    if relTarget.x != (relA[] - relB[]).x:
+      for p in relativePositions.mvalues:
+        p.flipX()
+
+    # if y is inverted, flip all y positions
+    if relTarget.y != (relA[] - relB[]).y:
+      for p in relativePositions.mvalues:
+        p.flipY()
+
+    # relative positions should now match
+    assert relTarget == relA[] - relB[]
+
+  # add offset to relative position of the target
+  let targetPos = relativePositions[target] + knownA[] - relA[]
+
+  result = fmt"{targetPos.x},{targetPos.y}"
 
 when isMainModule:
   let input = readFile "./inputs/day06.txt"
@@ -149,4 +148,6 @@ when isMainModule:
   echo "Results"
   echo "Part 1 = ", part1(input)
   echo "Part 2 = ",
-    part2(input, {1: (47, 30), 2: (29, 59), 3: (56, 35)}.toTable(), 2026)
+    part2(
+      input, {1: (x: 47, y: 30), 2: (x: 29, y: 59), 3: (x: 56, y: 35)}.toTable(), 2026
+    )
