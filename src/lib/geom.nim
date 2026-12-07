@@ -1,3 +1,5 @@
+import std/strformat
+
 type
   Point*[T] = tuple[x, y: T]
   PointI* = Point[int]
@@ -21,3 +23,6 @@ proc flipX*[T](a: var Point[T]) =
 
 proc flipY*[T](a: var Point[T]) =
   a.y = -a.y
+
+proc `$`*(p: PointI): string =
+  fmt"{p.x},{p.y}"
