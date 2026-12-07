@@ -3,33 +3,33 @@ import std/tables
 type
   Variables = Table[string, float64]
 
-  Equation* = ref object
-    value*: float64
+  Equation*[T] = ref object
+    value*: T
     variables: Variables
 
-  System* = seq[Equation]
+  System*[T] = seq[Equation[T]]
 
-proc `/=`*(e: var Equation, value: float64) =
+proc `/=`*[T](e: var Equation[T], value: float64) =
   e.value /= value
   for v in e.variables.mvalues:
     v /= value
 
-proc `-=`(a: var Equation, b: Equation) =
+proc `-=`[T](a: var Equation[T], b: Equation[T]) =
   a.value -= b.value
   for k in b.variables.keys:
     a.variables.mgetOrPut(k) -= b.variables[k]
 
-proc `*`(e: Equation, scalar: float64): Equation =
-  result = Equation(value: e.value * scalar, variables: initTable[string, float64]())
+proc `*`[T](e: Equation[T], scalar: float64): Equation[T] =
+  result = Equation[T](value: e.value * scalar, variables: initTable[string, float64]())
   for k, v in e.variables.pairs:
     result.variables[k] = v * scalar
 
-proc addEquation*(
-    s: var System, value: float64, variables: openArray[(string, float64)]
+proc addEquation*[T](
+    s: var System[T], value: T, variables: openArray[(string, float64)]
 ) =
-  s.add(Equation(value: value, variables: variables.toTable()))
+  s.add(Equation[T](value: value, variables: variables.toTable()))
 
-proc gaussianElimination*(s: var System): Table[string, Equation] =
+proc gaussianElimination*[T](s: var System[T]): Table[string, Equation[T]] =
   for row in s.mitems:
     for variable, value in row.variables.pairs:
       if value.abs() > 1e-9:

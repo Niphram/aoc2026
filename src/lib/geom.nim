@@ -10,6 +10,17 @@ proc `+`*[T](a, b: Point[T]): Point[T] =
 proc `-`*[T](a, b: Point[T]): Point[T] =
   result = (x: a.x - b.x, y: a.y - b.y)
 
+proc `*`*[T](a: Point[T], scalar: T): Point[T] =
+  result = (x: a.x * scalar, y: a.y * scalar)
+
+proc `-=`*[T](a: var Point[T], b: Point[T]) =
+  a.x -= b.x
+  a.y -= b.y
+
+proc `/=`*[T](a: var Point[T], scalar: T) =
+  a.x /= scalar
+  a.y /= scalar
+
 proc abs*[T](a: Point[T]): Point[T] =
   result = (x: abs(a.x), y: abs(a.y))
 

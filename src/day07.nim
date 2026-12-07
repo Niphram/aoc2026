@@ -5,8 +5,13 @@ import std/math
 import std/strformat
 
 import lib/linalg
+import lib/geom
 
-proc parseInput(input: string): System =
+proc parseInput(input: string): System[Point[float64]] =
+  proc parsePoint(input: string): Point[float64] =
+    let parts = input.split(",")
+    result = (x: parts[0].parseFloat(), y: parts[1].parseFloat())
+
   for line in input.strip().splitLines:
     let parts = toSeq(line.splitWhitespace)
     let label = parts[0]
@@ -14,24 +19,13 @@ proc parseInput(input: string): System =
     assert parts[1] == "is"
 
     if parts[2] == "at":
-      let pos = parts[3].split(",")
-      result.addEquation(pos[0].parseFloat(), [("x_" & label, 1.0)])
-      result.addEquation(pos[1].parseFloat(), [("y_" & label, 1.0)])
+      result.addEquation(parts[3].parsePoint(), [(label, 1.0)])
     elif parts[3] == "from":
       let anchor = parts[4]
-      let pos = parts[2].split(",")
-      result.addEquation(
-        pos[0].parseFloat(), [("x_" & label, 1.0), ("x_" & anchor, -1.0)]
-      )
-      result.addEquation(
-        pos[1].parseFloat(), [("y_" & label, 1.0), ("y_" & anchor, -1.0)]
-      )
+      result.addEquation(parts[2].parsePoint(), [(label, 1.0), (anchor, -1.0)])
     elif parts[2] == "between":
       result.addEquation(
-        0.0, [("x_" & label, 2.0), ("x_" & parts[3], -1.0), ("x_" & parts[5], -1.0)]
-      )
-      result.addEquation(
-        0.0, [("y_" & label, 2.0), ("y_" & parts[3], -1.0), ("y_" & parts[5], -1.0)]
+        (x: 0.0, y: 0.0), [(label, 2.0), (parts[3], -1.0), (parts[5], -1.0)]
       )
 
 proc part1*(input: string): string =
@@ -39,20 +33,16 @@ proc part1*(input: string): string =
 
   let res = equations.gaussianElimination()
 
-  let x = int(res["x_SHOVEL"].value)
-  let y = int(res["y_SHOVEL"].value)
-
-  return fmt"{x},{y}"
+  let pos = res["SHOVEL"].value
+  return fmt"{int(pos.x)},{int(pos.y)}"
 
 proc part2*(input: string): string =
   var equations = input.parseInput()
 
   let res = equations.gaussianElimination()
 
-  let x = int(res["x_X"].value)
-  let y = int(res["y_X"].value)
-
-  return fmt"{x},{y}"
+  let pos: Point[system.float64] = res["X"].value
+  return fmt"{int(pos.x)},{int(pos.y)}"
 
 when isMainModule:
   let input = readFile "./inputs/day07.txt"
