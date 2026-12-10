@@ -1,13 +1,11 @@
 import std/math
 import std/strutils
+import std/sugar
 
 import lib/grid
 
-func isTree(c: char): bool =
-  c == '#'
-
 proc parseInput(input: string): Grid[bool] =
-  input.strip().toGrid('\n', isTree)
+  input.strip().toGrid('\n', (c, _) => c == '#')
 
 proc part1*(input: string): int =
   let grid = input.parseInput()

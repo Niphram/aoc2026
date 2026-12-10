@@ -4,6 +4,12 @@ type
   Point*[T] = tuple[x, y: T]
   PointI* = Point[int]
 
+const Orthogonal* = [(x: 1, y: 0), (x: 0, y: 1), (x: -1, y: 0), (x: 0, y: -1)]
+
+iterator neighbors*[T](pos: Point[T], offsets: openArray[Point[T]]): Point[T] =
+  for o in offsets:
+    yield pos + o
+
 proc `+`*[T](a, b: Point[T]): Point[T] =
   result = (x: a.x + b.x, y: a.y + b.y)
 
