@@ -1,282 +1,212 @@
 import std/strutils
 import std/sequtils
 import std/math
-import std/sets
 import std/deques
 import std/tables
+import std/sugar
 
 import lib/geom
 import lib/grid
+import lib/disjoint
 
 type
-  Pos = Point[int]
+  Connection = enum
+    Connected
+    Disconnected
+    Unknown
 
   Dir = enum
-    T
+    U
     R
-    B
+    D
     L
 
-  Connection = enum
-    Connected = (0, "O")
-    Disconnected = (1, "X")
-    Unknown = (2, "?")
+  Trace = enum
+    Wall = "#"
+    Open = "·"
+    UD = "│"
+    LR = "─"
+    DR = "┌"
+    DL = "┐"
+    UR = "└"
+    UL = "┘"
 
-  Trace = object
+  Cell = object
     value: char
-    neighbors: array[Dir, Connection]
+    right: Connection
+    bottom: Connection
 
-  CircuitBoard = Grid[Trace]
+  CircuitBoard = Grid[Cell]
 
-proc traceCost(v: char): int =
-  case v
-  of '|': 2
-  of '-': 3
-  of 'F': 5
-  of '7': 7
-  of 'L': 11
-  of 'J': 13
-  else: 0
+const
+  Connections: array[Trace, array[Dir, Connection]] = [
+    Wall: [Disconnected, Disconnected, Disconnected, Disconnected],
+    Open: [Unknown, Unknown, Unknown, Unknown],
+    UD: [Connected, Disconnected, Connected, Disconnected],
+    LR: [Disconnected, Connected, Disconnected, Connected],
+    DR: [Disconnected, Connected, Connected, Disconnected],
+    DL: [Disconnected, Disconnected, Connected, Connected],
+    UR: [Connected, Connected, Disconnected, Disconnected],
+    UL: [Connected, Disconnected, Disconnected, Connected],
+  ]
 
-proc traceSymbol(v: char): string =
-  case v
-  of '.': "•"
-  of '#': "#"
-  of '|': "│"
-  of '-': "─"
-  of 'F': "┌"
-  of '7': "┐"
-  of 'L': "└"
-  of 'J': "┘"
-  else: "?"
+  DirOffset: array[Dir, Pos] = [U: Up, R: Right, D: Down, L: Left]
 
-proc `$`(t: array[Dir, Connection]): string =
+  DirInvert: array[Dir, Dir] = [U: D, R: L, D: U, L: R]
+
+  TraceCost: array[Trace, int] =
+    [Wall: 0, Open: 0, UD: 2, LR: 3, DR: 5, DL: 7, UR: 11, UL: 13]
+
+proc charToTrace(c: char): Trace =
+  case c
+  of '#': Wall
+  of '.': Open
+  of '|': UD
+  of '-': LR
+  of 'F': DR
+  of '7': DL
+  of 'L': UR
+  of 'J': UL
+  else: Wall
+
+proc toTrace(connections: array[Dir, Connection]): Trace =
+  result = Open
+  for t, c in Connections:
+    if c == connections:
+      return t
+
+proc `$`(connections: array[Dir, Connection]): string =
+  for t, c in Connections:
+    if c == connections:
+      return $t
+
   result = "?"
 
-  if t[T] == Connected and t[B] == Connected:
-    result = "│"
-  elif t[L] == Connected and t[R] == Connected:
-    result = "─"
-  elif t[B] == Connected and t[R] == Connected:
-    result = "┌"
-  elif t[B] == Connected and t[L] == Connected:
-    result = "┐"
-  elif t[T] == Connected and t[R] == Connected:
-    result = "└"
-  elif t[T] == Connected and t[L] == Connected:
-    result = "┘"
-  elif t.allIt(it == Disconnected):
-    result = "#"
-  else:
-    for c in t:
-      result &= $c
-
-const DirOpposite = [T: B, R: L, B: T, L: R]
-
-const DirOffset = [T: (x: 0, y: -1), R: (x: 1, y: 0), B: (x: 0, y: 1), L: (x: -1, y: 0)]
-
-const TraceConnections = {
-  '-': [L, R], '7': [L, B], 'F': [B, R], 'J': [L, T], 'L': [T, R], '|': [T, B]
-}.toTable()
-
-proc `$`(t: Trace): string =
-  result = $t.neighbors
-
-proc needConnections(g: Grid[char], x, y: int): char =
-  var t = g.getOrDefault(x, y - 1, '#')
-  var b = g.getOrDefault(x, y + 1, '#')
-  var l = g.getOrDefault(x - 1, y, '#')
-  var r = g.getOrDefault(x + 1, y, '#')
-
-  if g[x, y] != '.':
-    return g[x, y]
-
-  if t == 'L' or t == '-' or t == 'J':
-    t = '#'
-  if b == 'F' or b == '-' or b == '7':
-    b = '#'
-  if l == 'J' or l == '|' or l == '7':
-    l = '#'
-  if r == 'L' or r == '|' or r == 'F':
-    r = '#'
-
-  if t == 'F' or t == '|' or t == '7':
-    t = '+'
-  if b == 'J' or b == '|' or b == 'L':
-    b = '+'
-  if l == 'F' or l == '-' or l == 'L':
-    l = '+'
-  if r == 'J' or r == '-' or r == '7':
-    r = '+'
-
-  if t == '#' and l == '#':
-    'F'
-  elif t == '#' and r == '#':
-    '7'
-  elif b == '#' and l == '#':
-    'L'
-  elif b == '#' and r == '#':
-    'J'
-  elif t == '#' and b == '#':
-    '-'
-  elif l == '#' and r == '#':
-    '|'
-  elif t == '+' and b == '+':
-    '|'
-  elif l == '+' and r == '+':
-    '-'
-  elif l == '+' and t == '+':
-    'J'
-  elif b == '+' and r == '+':
-    'F'
-  elif l == '+' and b == '+':
-    '7'
-  elif t == '+' and r == '+':
-    'L'
-  else:
-    '.'
-
-proc cost(t: array[Dir, Connection], x, y: int): int =
-  let posFactor = 1 + y + (x * 1000)
-
-  var traceVal = 0
-
-  if t[T] == Connected and t[B] == Connected:
-    traceVal = 2
-  elif t[L] == Connected and t[R] == Connected:
-    traceVal = 3
-  elif t[B] == Connected and t[R] == Connected:
-    traceVal = 5
-  elif t[B] == Connected and t[L] == Connected:
-    traceVal = 7
-  elif t[T] == Connected and t[R] == Connected:
-    traceVal = 11
-  elif t[T] == Connected and t[L] == Connected:
-    traceVal = 13
-
-  result = posFactor * traceVal
+proc getCost(g: Grid[array[Dir, Connection]]): int =
+  for pos, c in g:
+    let baseCost = 1 + pos.y + (pos.x * 1000)
+    result += baseCost * TraceCost[c.toTrace()]
 
 proc part1*(input: string): int =
-  var grid = input.strip().toGrid('\n')
+  var grid = input.strip().toGrid('\n', (v, _) => Connections[v.charToTrace()])
 
-  var foundSome = true
-  while foundSome:
-    foundSome = false
-    for pos, val in grid.mpairs:
-      let newTrace = grid.needConnections(pos[0], pos[1])
-      if newTrace != val:
-        foundSome = true
-      val = newTrace
+  var queue = initDeque[Pos]()
 
-  for pos, val in grid.pairs:
-    let c =
-      case val
-      of '|': 2
-      of '-': 3
-      of 'F': 5
-      of '7': 7
-      of 'L': 11
-      of 'J': 13
-      else: 0
+  # connect all initially given traces with their neighbors and add them to the queue
+  for pos, c in grid.mpairs:
+    queue.addLast(pos)
+    for dir, offset in DirOffset:
+      # only consider actual connections
+      if c[dir] != Unknown:
+        continue
 
-    result += (1 + pos.y + (pos.x * 1000)) * c
+      if not grid.contains(pos + offset):
+        c[dir] = Disconnected
+      elif grid[pos + offset][DirInvert[dir]] == Disconnected:
+        c[dir] = Disconnected
+      elif grid[pos + offset][DirInvert[dir]] == Connected:
+        c[dir] = Connected
 
-proc part2*(input: string): int =
-  var segments = initTable[tuple[x, y: int], int]()
-  var pending = initDeque[Pos]()
+  # connect both traces and add them back to the queue
+  proc connect(a, b: Pos, connect: bool) =
+    let state = if connect: Connected else: Disconnected
 
-  var segmentCount = 0
+    let delta = b - a
+    for dir, offset in DirOffset:
+      if delta == offset:
+        grid[a][dir] = state
+        grid[b][DirInvert[dir]] = state
 
-  proc setPending(pos: tuple[x, y: int]) =
-    if not pending.contains(pos):
-      pending.addLast(pos)
+    queue.addLast(a)
+    queue.addLast(b)
 
-  proc combine(segments: var Table[tuple[x, y: int], int], a, b: tuple[x, y: int]) =
-    let aSeg = segments[a]
-    let bSeg = segments[b]
+  while queue.len() > 0:
+    let pos = queue.popFirst()
+    var connections = grid[pos]
 
-    if aSeg != bSeg:
-      segmentCount -= 1
-      for v in segments.mvalues:
-        if v == bSeg:
-          v = aSeg
-
-  proc sameSegment(
-      segments: Table[tuple[x, y: int], int], a, b: tuple[x, y: int]
-  ): bool =
-    var aSeg = segments[a]
-    var bSeg = segments[b]
-
-    result = bSeg == aSeg
-
-  var board = input.strip().toGrid(
-      '\n',
-      proc(v: char, pos: (int, int)): Trace =
-        result =
-          Trace(value: v, neighbors: [T: Unknown, R: Unknown, B: Unknown, L: Unknown]),
-    )
-
-  proc decide(pos: tuple[x, y: int], dir: Dir, connect: bool) =
-    let n = pos + DirOffset[dir]
-
-    if connect:
-      board[pos.x, pos.y].neighbors[dir] = Connected
-      board[n.x, n.y].neighbors[DirOpposite[dir]] = Connected
-      segments.combine(pos, n)
-    else:
-      board[pos.x, pos.y].neighbors[dir] = Disconnected
-      board[n.x, n.y].neighbors[DirOpposite[dir]] = Disconnected
-
-    setPending(pos)
-    setPending(n)
-
-  # Remove walls from all open connections
-  for pos, t in board.mpairs:
-    if t.value == '#':
-      t.neighbors = [Disconnected, Disconnected, Disconnected, Disconnected]
-    else:
-      for dir in [T, L, B, R]:
-        let n = DirOffset[dir] + pos
-        if n.x < 0 or n.x >= board.width or n.y < 0 or n.y >= board.height or
-            board[n.x, n.y].value == '#':
-          t.neighbors[dir] = Disconnected
-      inc(segmentCount)
-      segments[pos] = segmentCount
-      setPending(pos)
-
-  # Traversal
-  for pos, t in board.mpairs:
-    if t.value == '#' or t.value == '.':
-      continue
-    # connect all traces
-    for dir in TraceConnections[t.value]:
-      decide(pos, dir, true)
-
-  while pending.len() > 0:
-    let pos = pending.popFirst()
-
-    var t = board[pos.x, pos.y]
-
-    let connected = t.neighbors.countIt(it == Connected)
-    let unknown = t.neighbors.countIt(it == Unknown)
+    let connected = connections.countIt(it == Connected)
+    let unknown = connections.countIt(it == Unknown)
 
     if connected == 2:
-      for dir, adj in t.neighbors.pairs:
-        if adj == Unknown:
-          decide(pos, dir, false)
+      for dir, c in connections:
+        if c == Unknown:
+          pos.connect(pos + DirOffset[dir], false)
     elif connected + unknown <= 2:
-      for dir, adj in t.neighbors.pairs:
-        if adj == Unknown:
-          decide(pos, dir, true)
+      for dir, c in connections:
+        if c == Unknown:
+          pos.connect(pos + DirOffset[dir], true)
 
-    if segmentCount > 1:
-      for pos, t in board.pairs:
-        for dir, adj in t.neighbors.pairs:
-          if adj == Unknown and segments.sameSegment(pos, pos + DirOffset[dir]):
-            decide(pos, dir, false)
+  result = grid.getCost()
 
-  for pos, val in board.pairs:
-    result += cost(val.neighbors, pos[0], pos[1])
+proc part2*(input: string): int =
+  var grid = input.strip().toGrid('\n', (v, _) => Connections[v.charToTrace()])
+
+  var segments = initDisjointSet[Pos]()
+  var queue = initDeque[Pos]()
+
+  # sets the connection and joins the segments if they connect
+  proc connect(a, b: Pos, connect: bool) =
+    if connect:
+      segments.union(a, b)
+
+    let state = if connect: Connected else: Disconnected
+    let delta = b - a
+    for dir, offset in DirOffset:
+      if delta == offset:
+        grid[a][dir] = state
+        grid[b][DirInvert[dir]] = state
+
+  # add all non-walls to the queue and create segments
+  for pos, c in grid.mpairs:
+    if c.anyIt(it != Disconnected):
+      queue.addLast(pos)
+      segments.makeSet(pos)
+
+  # set initial connections for given traces/walls
+  for pos, c in grid.mpairs:
+    for dir, offset in DirOffset:
+      # outside the grid, disconnect
+      if not grid.contains(pos + offset):
+        c[dir] = Disconnected
+      # neighbor is set to disconnected
+      elif grid[pos + offset][DirInvert[dir]] == Disconnected:
+        c[dir] = Disconnected
+      # neighbor is set to connected
+      elif grid[pos + offset][DirInvert[dir]] == Connected:
+        c[dir] = Connected
+        # join the segments
+        segments.union(pos, pos + offset)
+
+  # while there are unknown traces
+  while queue.len() > 0:
+    let pos = queue.popFirst()
+    var connections = grid[pos]
+
+    # if we don't have exactly one segment, we need to check if unknown connections point to the same segment
+    if segments.setsCount() != 1:
+      for dir, n in DirOffset:
+        if connections[dir] == Unknown and segments.sameSet(pos, pos + n):
+          connect(pos, pos + n, false)
+
+    # count connected and disconnected sides
+    let connected = connections.countIt(it == Connected)
+    let disconnected = connections.countIt(it == Disconnected)
+
+    # exactly two connected sides: set all unknown to disconnected
+    if connected == 2:
+      for dir, c in connections:
+        if c == Unknown:
+          pos.connect(pos + DirOffset[dir], false)
+    # exactly two disconnected sides: set all unknown to connected
+    elif disconnected == 2:
+      for dir, c in connections:
+        if c == Unknown:
+          pos.connect(pos + DirOffset[dir], true)
+    # if there are still unknown sides, add back to the queue
+    elif connected + disconnected != 4:
+      queue.addLast(pos)
+
+  result = grid.getCost()
 
 when isMainModule:
   let input = readFile "./inputs/day09.txt"

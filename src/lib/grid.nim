@@ -13,6 +13,12 @@ type
     width: int
     height: int
 
+const
+  Up* = (x: 0, y: -1).Pos
+  Right* = (x: 1, y: 0).Pos
+  Down* = (x: 0, y: 1).Pos
+  Left* = (x: -1, y: 0).Pos
+
 template `width`*[T](g: Grid[T]): int =
   g.width
 
@@ -69,6 +75,9 @@ proc `[]`*[T](g: var Grid[T], x, y: int): var T =
 
 proc `[]`*[T](g: var Grid[T], pos: Pos): var T =
   g[pos.x, pos.y]
+
+proc contains*[T](g: Grid[T], pos: Pos): bool =
+  result = pos.x >= 0 and pos.x < g.width and pos.y >= 0 and pos.y < g.height
 
 proc getOrDefault*[T](g: Grid[T], x, y: int, default: T): T =
   if x >= 0 and x < g.width and y >= 0 and y < g.height:
