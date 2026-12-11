@@ -1,3 +1,4 @@
+import std/algorithm
 import std/sequtils
 
 type
@@ -95,8 +96,14 @@ proc `-`*(s: RangeSet, scalar: int): RangeSet =
   result = s
   result -= scalar
 
-proc `-`*(scalar: int, s: RangeSet): RangeSet =
-  result = initRangeSet(s.data.len())
+proc rSub*(s: var RangeSet, scalar: int) =
+  s.data.reverse()
 
-  for r in s.data:
-    result.incl(scalar - r.b .. scalar - r.a)
+  for r in s.data.mitems:
+    let t = r.a
+    r.a = scalar - r.b
+    r.b = scalar - t
+
+proc `-`*(scalar: int, s: RangeSet): RangeSet =
+  result = s
+  result.rSub(scalar)
