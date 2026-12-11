@@ -1,97 +1,102 @@
 import std/sequtils
-import std/sugar
-import std/algorithm
 
 type
-  IntRange = tuple[min, max: int]
-  RangeSet* = distinct seq[IntRange]
+  IntRange = Slice[int]
 
-proc `<`(a, b: IntRange): bool =
-  a.min < b.min
+  RangeSet* = object
+    data: seq[IntRange]
 
-proc `$`*(s: RangeSet): string {.borrow.}
-proc add(a: var RangeSet, val: IntRange) {.borrow.}
-proc len(s: RangeSet): int {.borrow.}
-iterator items(s: RangeSet): lent IntRange {.borrow.}
-iterator mitems(s: var RangeSet): var IntRange {.borrow.}
+proc `$`*(s: RangeSet): string =
+  result = $s.data
 
-proc incl*(s: var RangeSet, v: int) =
-  for r in seq[IntRange](s):
-    if r.min <= v and v <= r.max:
-      return
+proc card*(s: RangeSet): int =
+  for r in s.data:
+    result += (r.b + 1) - r.a
 
-  let leftAdj = seq[IntRange](s).findIt(it.max + 1 == v)
-  let rightAdj = seq[IntRange](s).findIt(it.min - 1 == v)
+proc incl*(s: var RangeSet, r: IntRange) =
+  var mrange = r
 
-  if leftAdj != -1 and rightAdj != -1:
-    seq[IntRange](s)[leftAdj].max = seq[IntRange](s)[rightAdj].max
-    seq[IntRange](s).del(rightAdj)
-  elif leftAdj != -1:
-    seq[IntRange](s)[leftAdj].max = v
-  elif rightAdj != -1:
-    seq[IntRange](s)[rightAdj].min = v
+  var startIdx = 0
+  var endIdx = 0
+
+  for i, d in s.data:
+    if mrange.b < d.a - 1:
+      break
+    elif d.b < mrange.a - 1:
+      startIdx = i + 1
+    else:
+      mrange.a = min(mrange.a, d.a)
+      mrange.b = max(mrange.b, d.b)
+      endIdx = i + 1
+
+  if startIdx < endIdx:
+    s.data[startIdx] = mrange
   else:
-    seq[IntRange](s).add((min: v, max: v))
+    s.data.insert(mrange, startIdx)
 
-proc initRangeSet*(): RangeSet =
-  result = (newSeq[IntRange]()).RangeSet
+  if startIdx + 1 < endIdx:
+    s.data.delete((startIdx + 1) ..< endIdx)
+
+proc incl*(a: var RangeSet, b: RangeSet) =
+  for r in b.data:
+    a.incl(r)
+
+proc incl*(a: var RangeSet, val: int) =
+  a.incl(val .. val)
+
+proc initRangeSet*(cap: Natural = 4): RangeSet =
+  result = RangeSet(data: newSeqOfCap[IntRange](cap))
 
 proc toRangeSet*(values: openArray[int]): RangeSet =
-  result = (newSeq[IntRange]()).RangeSet
+  result = initRangeSet(values.len())
   for v in values:
     result.incl(v)
 
-proc gtOrEq*(s: RangeSet, val: int): RangeSet =
-  result = initRangeSet()
+proc keepLarger*(s: var RangeSet, val: int) =
+  s.data.keepItIf(it.b > val)
+  if s.data.len() > 0:
+    s.data[0].a = max(val + 1, s.data[0].a)
 
-  for r in s:
-    if r.max < val:
-      continue
-    elif r.min >= val:
-      result.add((min: r.min, max: r.max))
-    else:
-      result.add((min: val, max: r.max))
+proc larger*(s: RangeSet, val: int): RangeSet =
+  result = s
+  result.keepLarger(val)
+
+proc keepSmaller*(s: var RangeSet, val: int) =
+  s.data.keepItIf(it.a < val)
+  if s.data.len() > 0:
+    s.data[^1].b = min(val - 1, s.data[^1].b)
 
 proc smaller*(s: RangeSet, val: int): RangeSet =
-  result = initRangeSet()
+  result = s
+  result.keepSmaller(val)
 
-  for r in s:
-    if r.min >= val:
-      continue
-    elif r.max < val:
-      result.add((min: r.min, max: r.max))
-    else:
-      result.add((min: r.min, max: val - 1))
+proc keepLargerEq*(s: var RangeSet, val: int) =
+  s.keepLarger(val - 1)
 
-proc `+`*(s: RangeSet, scalar: int): RangeSet =
-  result = initRangeSet()
-  for v in s:
-    result.add((min: v.min + scalar, max: v.max + scalar))
+proc largerEq*(s: RangeSet, val: int): RangeSet =
+  result = s.larger(val - 1)
 
-proc `-`*(scalar: int, s: RangeSet): RangeSet =
-  result = initRangeSet()
-  for v in s:
-    result.add((min: scalar - v.max, max: scalar - v.min))
+proc keepSmallerEq*(s: var RangeSet, val: int) =
+  s.keepSmaller(val + 1)
+
+proc smallerEq*(s: RangeSet, val: int): RangeSet =
+  result = s.smaller(val + 1)
 
 proc `+`*(a, b: RangeSet): RangeSet =
-  var ranges = seq[IntRange](a).concat(seq[IntRange](b))
-  ranges.sort((a, b) => (if (a.min - b.min) == 0: b.max - a.max
-    else: a.min - b.min))
+  result = a
+  result.incl(b)
 
-  result = initRangeSet()
-  var i = 0
-  while i < ranges.len():
-    var r = ranges[i]
-    for other in ranges[(i + 1) ..^ 1]:
-      if r.max >= other.min - 1:
-        r.max = max(r.max, other.max)
-        i += 1
-      else:
-        break
+proc `-=`*(s: var RangeSet, scalar: int) =
+  for r in s.data.mitems:
+    r.a -= scalar
+    r.b -= scalar
 
-    inc(i)
-    result.add(r)
+proc `-`*(s: RangeSet, scalar: int): RangeSet =
+  result = s
+  result -= scalar
 
-proc card*(s: RangeSet): int =
-  for r in s:
-    result += (r.max + 1) - r.min
+proc `-`*(scalar: int, s: RangeSet): RangeSet =
+  result = initRangeSet(s.data.len())
+
+  for r in s.data:
+    result.incl(scalar - r.b .. scalar - r.a)

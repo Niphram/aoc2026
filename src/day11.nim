@@ -44,6 +44,25 @@ proc `$`(ins: Instruction): string =
   of ikSub:
     result = "acc = " & $ins.val & " - acc (" & $ins.condition & ")"
 
+proc eval(cond: Condition, val: int): bool =
+  case cond.kind
+  of ckGt:
+    val > cond.val
+  of ckSm:
+    val < cond.val
+  of ckNone:
+    true
+
+proc eval(instr: Instruction, val: int): int =
+  if instr.condition.eval(val):
+    case instr.kind
+    of ikAdd:
+      val + instr.val
+    of ikSub:
+      instr.val - val
+  else:
+    val
+
 proc parseInstruction(i: string): Instruction =
   let parts = i.splitWhitespace()
 
@@ -63,19 +82,10 @@ proc parseInstruction(i: string): Instruction =
 proc part1*(input: string): int =
   result = 2026
 
-  for l in input.strip().splitLines():
-    let parts = l.splitWhitespace()
+  let instructions = input.strip().splitLines().map(parseInstruction)
 
-    if parts.len() > 5:
-      if parts[7] == "<" and result >= parts[8].parseInt():
-        continue
-      if parts[7] == ">" and result <= parts[8].parseInt():
-        continue
-
-    if parts[3] == "+":
-      result += parts[4].parseInt()
-    if parts[3] == "-":
-      result = parts[2].parseInt() - result
+  for instr in instructions:
+    result = instr.eval(result)
 
 proc part2*(input: string): int =
   let instructions = input.strip().splitLines().map(parseInstruction).reversed()
@@ -83,10 +93,10 @@ proc part2*(input: string): int =
   var values = [2026].toRangeSet()
 
   for c, i in instructions:
-    let beforeValues =
+    var beforeValues =
       case i.kind
       of ikAdd:
-        values + (-i.val)
+        values - i.val
       of ikSub:
         i.val - values
 
@@ -94,15 +104,13 @@ proc part2*(input: string): int =
     of ckNone:
       values = beforeValues
     of ckGt:
-      let nowSmaller = values.smaller(i.condition.val + 1)
-      let beforeLarger = beforeValues.gtOrEq(i.condition.val + 1)
-
-      values = (nowSmaller + beforeLarger)
+      let smaller = values.smallerEq(i.condition.val)
+      let larger = beforeValues.larger(i.condition.val)
+      values = smaller + larger
     of ckSm:
-      let nowLarger = values.gtOrEq(i.condition.val)
-      let beforeSmaller = beforeValues.smaller(i.condition.val)
-
-      values = (beforeSmaller + nowLarger)
+      let larger = values.largerEq(i.condition.val)
+      let smaller = beforeValues.smaller(i.condition.val)
+      values = larger + smaller
 
   result = values.card()
 
