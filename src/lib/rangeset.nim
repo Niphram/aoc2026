@@ -1,5 +1,6 @@
 import std/algorithm
 import std/sequtils
+import std/sugar
 
 type
   IntRange = Slice[int]
@@ -38,9 +39,22 @@ proc incl*(s: var RangeSet, r: IntRange) =
   if startIdx + 1 < endIdx:
     s.data.delete((startIdx + 1) ..< endIdx)
 
+# optimized for merging of whole sets
 proc incl*(a: var RangeSet, b: RangeSet) =
-  for r in b.data:
-    a.incl(r)
+  # a and b are alreay sorted, so we can quickly merge them
+  var ranges = newSeqOfCap[IntRange](a.data.len() + b.data.len())
+  ranges.merge(a.data, b.data, (a, b) => a.a - b.a)
+
+  # clear data from a
+  a.data.setLen(0)
+
+  for r in ranges:
+    if a.data.len() > 0 and r.a <= a.data[^1].b + 1:
+      # range is overlapping (or adjacent to) the last range. modify last range in place
+      a.data[^1].b = max(a.data[^1].b, r.b)
+    else:
+      # can't combine ranges, append at the end
+      a.data.add(r)
 
 proc incl*(a: var RangeSet, val: int) =
   a.incl(val .. val)
