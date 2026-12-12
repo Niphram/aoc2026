@@ -13,6 +13,9 @@ iterator neighbors*[T](pos: Point[T], offsets: openArray[Point[T]]): Point[T] =
 proc `+`*[T](a, b: Point[T]): Point[T] =
   result = (x: a.x + b.x, y: a.y + b.y)
 
+proc `+`*[T](a: Point[T], scalar: T): Point[T] =
+  result = (x: a.x + scalar, y: a.y + scalar)
+
 proc `-`*[T](a, b: Point[T]): Point[T] =
   result = (x: a.x - b.x, y: a.y - b.y)
 
