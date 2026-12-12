@@ -1,6 +1,5 @@
 import std/intsets
 import std/math
-import std/sequtils
 import std/strutils
 
 type
