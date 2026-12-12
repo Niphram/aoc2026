@@ -7,49 +7,54 @@ import lib/grid
 import lib/geom
 import lib/bfs
 
-type
-  Direction = enum
-    T
-    R
-    B
-    L
-
-  ExtraCost = array[Direction, array[Direction, int]]
-
-  RoomTuple = tuple[recursive: Grid[char], mundane: Grid[char]]
+type Direction = enum
+  T
+  R
+  B
+  L
 
 const
   Directions: array[Direction, Pos] = [T: Up, R: Right, B: Down, L: Left]
 
   DirInvert: array[Direction, Direction] = [T: B, R: L, B: T, L: R]
 
+# creates a cost function closure.
+# procedure should return a list of valid candidates from the given location
+# 1. moving between rooms (e.g. going from the left door of a room to the right door of the room at (-1,0)) costs 1 
+#    (unless the other "room" is a wall '#'. relevant for the first iteration)
+# 2. staying in the same and going to another door is determined by the costs table
+proc makeCostProc(
+    grid: Grid[char], costs: Table[char, Table[(Direction, Direction), int]]
+): ((Pos, Direction)) -> seq[((Pos, Direction), int)] =
+  result = proc(loc: (Pos, Direction)): seq[((Pos, Direction), int)] =
+    for dir, offset in Directions:
+      if dir == loc[1] and grid.contains(loc[0] + offset) and
+          grid[loc[0] + offset] != '#':
+        result.add(((loc[0] + offset, DirInvert[dir]), 1))
+      else:
+        costs.withValue(grid[loc[0]], doorCosts):
+          doorCosts.withValue((loc[1], dir), cost):
+            result.add(((loc[0], dir), cost))
+
 proc doorDistances(
     grid: Grid[char], costs: Table[char, Table[(Direction, Direction), int]]
 ): Table[(Direction, Direction), int] =
   let size = grid.width
 
-  let doors = {
-    T: (x: size div 2, y: 0),
-    R: (x: size - 1, y: size div 2),
-    B: (x: size div 2, y: size - 1),
-    L: (x: 0, y: size div 2),
-  }.toTable()
+  # mapping of direction to door location
+  let doors = collect:
+    for d, o in Directions:
+      {d: ((x: size, y: size) div 2) + ((o * size) div 2)}
 
-  proc costFn(pos: (Pos, Direction)): seq[((Pos, Direction), int)] =
-    for dir, offset in Directions:
-      if dir == pos[1] and grid.contains(pos[0] + offset) and
-          grid[pos[0] + offset] != '#':
-        result.add(((pos[0] + offset, DirInvert[dir]), 1))
-      elif costs.hasKey(grid[pos[0]]):
-        let cost = costs[grid[pos[0]]]
-        if cost.hasKey((pos[1], dir)):
-          result.add(((pos[0], dir), cost[(pos[1], dir)]))
+  let costFn = makeCostProc(grid, costs)
 
   for d, start in doors:
+    # do a bfs for every door
     let distances = bfs([(start, d)], costFn)
+    # add door-to-door distances to result (only if reachable)
     for d2, exit in doors:
-      if distances.hasKey((exit, d2)):
-        result[(d, d2)] = distances[(exit, d2)]
+      distances.withValue((exit, d2), cost):
+        result[(d, d2)] = cost
 
 proc part1*(input: string): int =
   let rooms = collect:
@@ -61,52 +66,44 @@ proc part1*(input: string): int =
 
       {roomName: (recursive: recursive, mundane: mundane)}
 
-  var cost: ExtraCost
-  for d1 in [T, R, B, L]:
-    for d2 in [T, R, B, L]:
-      cost[d1][d2] = if d1 == d2: -1 else: 0
-
-  var extraCosts = {'.': cost}.toTable()
-
+  # contains the cost for every room to go from door A to door B.
+  # at the very start, we treat '.' as a room where it is free to go from any "door" to any other
+  # allows us to reuse the same cost function for the entire solution
   var adjacencyCosts = initTable[char, Table[(Direction, Direction), int]]()
   adjacencyCosts['.'] = collect:
     for dS, _ in Directions:
       for dE, _ in Directions:
         {(dS, dE): 0}
 
+  # calculate door-to-door costs for every mundane blueprint
   var nextCosts = initTable[char, Table[(Direction, Direction), int]]()
   for name, grids in rooms:
     nextCosts[name] = doorDistances(grids.mundane, adjacencyCosts)
   adjacencyCosts = nextCosts
 
+  # calculate door-to-door costs for every recursive blueprint (using the previously calculated costs).
+  # repeat 8 times for the recursions
   for _ in 0 .. 7:
     var nextCosts = initTable[char, Table[(Direction, Direction), int]]()
     for name, grids in rooms:
       nextCosts[name] = doorDistances(grids.recursive, adjacencyCosts)
     adjacencyCosts = nextCosts
 
-  let grid = rooms['T'].recursive
+  let roomTRecursive = rooms['T'].recursive
 
+  # list of all starting points (every left-most door in the blueprint)
   let starts = collect:
-    for y in 0 ..< grid.height:
+    for y in 0 ..< roomTRecursive.height:
       ((x: 0, y: y), L)
 
-  proc costFn(pos: (Pos, Direction)): seq[((Pos, Direction), int)] =
-    for dir, offset in Directions:
-      if dir == pos[1] and grid.contains(pos[0] + offset) and
-          grid[pos[0] + offset] != '#':
-        result.add(((pos[0] + offset, DirInvert[dir]), 1))
-      elif adjacencyCosts.hasKey(grid[pos[0]]):
-        let cost = adjacencyCosts[grid[pos[0]]]
-        if cost.hasKey((pos[1], dir)):
-          result.add(((pos[0], dir), cost[(pos[1], dir)]))
+  # final bfs, starting at all the left entrances
+  let distances = bfs(starts, makeCostProc(roomTRecursive, adjacencyCosts))
 
-  let distances = bfs(starts, costFn)
-
+  # finding the smallest cost for all right exits
   result = high(int)
-  for y in 0 ..< grid.height:
-    if distances.hasKey(((x: grid.width - 1, y: y), R)):
-      result = min(result, distances[((x: grid.width - 1, y: y), R)])
+  for y in 0 ..< roomTRecursive.height:
+    distances.withValue(((x: roomTRecursive.width - 1, y: y), R), cost):
+      result = min(result, cost)
 
 when isMainModule:
   let input = readFile "./inputs/day12.txt"

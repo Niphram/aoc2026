@@ -30,6 +30,9 @@ proc `/=`*[T](a: var Point[T], scalar: T) =
   a.x /= scalar
   a.y /= scalar
 
+proc `div`*(a: Point[int], scalar: int): Point[int] =
+  result = (x: a.x div 2, y: a.y div 2)
+
 proc abs*[T](a: Point[T]): Point[T] =
   result = (x: abs(a.x), y: abs(a.y))
 

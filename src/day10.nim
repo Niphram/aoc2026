@@ -8,6 +8,7 @@ import std/sugar
 
 import lib/geom
 import lib/grid
+import lib/bfs
 
 # State for part 2
 type SearchState = object

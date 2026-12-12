@@ -1,9 +1,9 @@
 import std/options
 import std/tables
-import std/deques
 import std/sugar
 
 import geom
+import bfs
 
 type
   Pos* = Point[int]
@@ -89,39 +89,15 @@ proc getOrDefault*[T](g: Grid[T], pos: Pos, default: T): T =
   result = g.getOrDefault(pos.x, pos.y, default)
 
 proc bfs*[T](g: Grid[T], start: openArray[Pos], isOpen: (T) -> bool): Table[Pos, int] =
-  var tochecktodo = initDeque[(Pos, int)]()
-  for pos in start:
-    tochecktodo.addLast((pos, 0))
-
-  while tochecktodo.len() > 0:
-    let (pos, dis) = tochecktodo.popFirst()
+  proc costFn(pos: Pos): seq[(Pos, int)] =
     for n in pos.neighbors(Orthogonal):
-      if g.contains(n) and g[n].isOpen() and not result.hasKeyOrPut(n, dis + 1):
-        tochecktodo.addLast((n, dis + 1))
+      if g.contains(n) and g[n].isOpen():
+        result.add((n, 1))
+
+  result = bfs.bfs(start, costFn)
 
 proc bfs*[T](g: Grid[T], start: Pos, isOpen: (T) -> bool): Table[Pos, int] =
   result = g.bfs([start], isOpen)
-
-proc bfsWithCost*[T, D](
-    g: Grid[T], start: openArray[(Pos, D)], cost: ((Pos, D), (Pos, T)) -> (bool, int, D)
-): Table[(Pos, D), int] =
-  var tochecktodo = initDeque[(Pos, D, int)]()
-  for s in start:
-    tochecktodo.addLast((s[0], s[1], 0))
-    result.add(s, 0)
-
-  while tochecktodo.len() > 0:
-    let (pos, data, dis) = tochecktodo.popFirst()
-    for n in pos.neighbors(Orthogonal):
-      if not g.contains(n):
-        continue
-
-      let (valid, cost, nextData) = cost((pos, data), (n, g[n]))
-      if not valid:
-        continue
-
-      if not result.hasKeyOrPut((n, nextData), dis + cost):
-        tochecktodo.addLast((n, nextData, dis + cost))
 
 proc printGrid*[T](g: Grid[T]) =
   for y in 0 ..< g.height:
